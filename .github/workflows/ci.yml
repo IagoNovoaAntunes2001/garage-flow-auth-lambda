@@ -1,0 +1,41 @@
+name: Build and validate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install development dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Lint Python sources
+        run: python -m ruff check src tests scripts
+      - name: Run unit tests
+        run: PYTHONPATH=src python -m unittest discover -s tests -v
+      - name: Build and verify Lambda package
+        run: python scripts/package.py --verify
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.5
+          terraform_wrapper: false
+      - name: Check Terraform formatting
+        working-directory: infra
+        run: terraform fmt -check -recursive -diff
+      - name: Initialize Terraform without backend or cloud credentials
+        working-directory: infra
+        run: terraform init -input=false -backend=false -no-color
+      - name: Validate Terraform configuration
+        working-directory: infra
+        run: terraform validate -no-color
+      - name: Produce local non-destructive skeleton plan
+        working-directory: infra
+        run: terraform plan -input=false -no-color -refresh=false -lock=false

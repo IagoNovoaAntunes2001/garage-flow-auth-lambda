@@ -1,0 +1,33 @@
+openapi: 3.0.3
+info:
+  title: Garage Flow Customer Authentication
+  version: 0.1.0-skeleton
+  description: >-
+    Contrato inicial do endpoint público de autenticação de cliente por CPF.
+    Este documento ainda é skeleton de T014 e não representa endpoint implantado.
+paths:
+  /api/v1/auth/customer/token:
+    post:
+      summary: Emitir JWT de cliente a partir de CPF válido e ativo
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [document]
+              properties:
+                document:
+                  type: string
+                  pattern: '^[0-9]{11}$'
+                  description: CPF com exatamente 11 dígitos, sem máscara
+      responses:
+        '200':
+          description: JWT de cliente emitido
+        '401':
+          description: Credencial inválida, inexistente ou inativa; resposta genérica anti-enumeração
+        '429':
+          description: Rate limit excedido
+        '501':
+          description: Skeleton ainda não implementado
