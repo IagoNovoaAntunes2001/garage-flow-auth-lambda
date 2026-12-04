@@ -4,7 +4,7 @@ Lambda de autenticação de cliente por CPF e emissão de JWT, além das futuras
 
 ## Status
 
-Skeleton inicial da fase 3. O handler atual é intencionalmente não funcional: retorna `501`, não consulta banco, não emite token e não ecoa entrada do usuário. A implementação real depende das tarefas T014–T021 da spec 004 e de checkpoints antes de qualquer deploy.
+Implementação local inicial da autenticação CPF. O código já valida CPF antes de qualquer dependência externa, consulta cliente somente por repositório read-only parametrizado e emite JWT CUSTOMER sem CPF nas claims. O handler falha fechado com resposta genérica quando as dependências AWS não estão configuradas. Deploy e integração real continuam bloqueados por checkpoints e pelas tarefas de infraestrutura.
 
 Branches: `develop` = homologação, `main` = produção.
 
@@ -12,7 +12,7 @@ Branches: `develop` = homologação, `main` = produção.
 
 - `src/garage_flow_auth/` — código Python da function;
 - `tests/` — testes unitários locais;
-- `scripts/package.py` — empacotamento zip determinístico, ainda sem dependências externas;
+- `scripts/package.py` — empacotamento zip da function com dependências Python runtime;
 - `infra/` — skeleton Terraform da function/filas/integrações futuras;
 - `docs/openapi-auth.yaml` — contrato inicial do endpoint de autenticação CPF;
 - `.github/workflows/` — validação CI e política GitFlow.
@@ -36,6 +36,6 @@ terraform validate
 terraform plan -input=false -refresh=false -lock=false
 ```
 
-Nenhum comando acima faz deploy, acessa AWS ou aplica mudanças.
+Nenhum comando acima faz deploy ou aplica mudanças. O empacotamento baixa dependências Python públicas para o zip; os testes unitários não acessam AWS nem banco.
 
 Contratos entre repositórios: `garage-flow:docs/architecture/phase-3-repo-contracts.md`.
