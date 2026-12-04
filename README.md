@@ -17,6 +17,10 @@ Branches: `develop` = homologação, `main` = produção.
 - `docs/openapi-auth.yaml` — contrato inicial do endpoint de autenticação CPF;
 - `.github/workflows/` — validação CI e política GitFlow.
 
+## Tags e ambientes
+
+Convenção aprovada: `project=garage-flow`, `env=homologacao|producao|shared`, `owner=garage-flow-team`, `cost-center=fiap-soat` e `service=garage-flow-auth` para esta function. Detalhes centrais em `garage-flow:docs/architecture/phase-3-tagging.md`.
+
 ## Validação local
 
 ```sh
