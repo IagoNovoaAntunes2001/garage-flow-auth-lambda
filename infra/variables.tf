@@ -28,13 +28,13 @@ variable "environment" {
 }
 
 variable "owner" {
-  description = "Owner tag; keep empty until the cross-repository tagging convention is finalized"
+  description = "Owner tag approved for all Garage Flow resources"
   type        = string
-  default     = ""
+  default     = "garage-flow-team"
 }
 
 variable "cost_center" {
-  description = "Cost-center tag; keep empty until the cross-repository tagging convention is finalized"
+  description = "Cost-center tag approved for all Garage Flow resources"
   type        = string
-  default     = ""
+  default     = "fiap-soat"
 }
