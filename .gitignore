@@ -11,6 +11,7 @@ dist/
 
 # Terraform
 .terraform/
+infra/backend.tf
 *.tfstate
 *.tfstate.*
 *.tfplan

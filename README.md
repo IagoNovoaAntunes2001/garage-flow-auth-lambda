@@ -4,16 +4,16 @@ Lambda de autenticação de cliente por CPF e emissão de JWT, além das futuras
 
 ## Status
 
-Implementação local inicial da autenticação CPF. O código já valida CPF antes de qualquer dependência externa, consulta cliente somente por repositório read-only parametrizado e emite JWT CUSTOMER sem CPF nas claims. O handler falha fechado com resposta genérica quando as dependências AWS não estão configuradas. Deploy e integração real continuam bloqueados por checkpoints e pelas tarefas de infraestrutura.
+Autenticação CPF implementada e deployada em homologação temporária. O código valida CPF antes de qualquer dependência externa, consulta cliente somente por repositório read-only parametrizado e emite JWT CUSTOMER sem CPF nas claims. O authorizer por rota ADMIN/CUSTOMER também foi deployado e exercido via API Gateway. O handler falha fechado com resposta genérica quando dependências AWS não estão configuradas. Produção e notificações serverless não foram implementadas/deployadas.
 
 Branches: `develop` = homologação, `main` = produção.
 
 ## Estrutura
 
-- `src/garage_flow_auth/` — código Python da function;
+- `src/garage_flow_auth/` — login CPF e authorizer por rota ADMIN/CUSTOMER;
 - `tests/` — testes unitários locais;
 - `scripts/package.py` — empacotamento zip da function com dependências Python runtime;
-- `infra/` — skeleton Terraform da function/filas/integrações futuras;
+- `infra/` — Terraform opt-in da function de autenticação; outras functions/filas futuras;
 - `docs/openapi-auth.yaml` — contrato inicial do endpoint de autenticação CPF;
 - `.github/workflows/` — validação CI e política GitFlow.
 
@@ -43,3 +43,59 @@ terraform plan -input=false -refresh=false -lock=false
 Nenhum comando acima faz deploy ou aplica mudanças. O empacotamento baixa dependências Python públicas para o zip; os testes unitários não acessam AWS nem banco.
 
 Contratos entre repositórios: `garage-flow:docs/architecture/phase-3-repo-contracts.md`.
+
+## Operacao da autenticacao em homologacao
+
+`enable_customer_auth=false` por padrao para impedir apply acidental: o plan
+local desligado so valida tags, sem recursos AWS. A function real de
+homologacao ja existe porque foi habilitada em execucao checkpointada. Para um plan cloud futuro, primeiro confirmar project, plano
+FREE/PAID, spend limit e selected Region no AWS Settings; aprovar custos,
+backend/state unico e artefato zip gerado por `scripts/package.py --verify`.
+O provider usa `us-east-2` **somente no plan offline desativado**, sem recursos;
+isso nao confirma a selected Region. Informar explicitamente `aws_region` e backend
+antes de qualquer plan real. `backend.example.hcl` nao e um backend ativo.
+`approved_project_account_id` deve ser passado no contexto de execucao
+aprovado: o provider `allowed_account_ids` rejeita outro project.
+
+Inputs necessarios para habilitar: `vpc_id`, duas `private_subnet_ids`,
+`database_security_group_id`, `secrets_manager_endpoint_security_group_id`,
+`database_host`, `database_name`, `database_port`,
+`readonly_credentials_secret_arn`, `customer_jwt_secret_arn`, `package_path`
+e `aws_region`. O banco deve ter usuario de SELECT restrito; endpoint privado
+do Secrets Manager precisa DNS privado e ingress 443 do SG da function. A
+regra de ingress no SG de banco e de propriedade deste state, nao duplicar no
+state do banco. Esses recursos foram provisionados e validados em
+homologacao; T021 esta concluida, mas qualquer alteracao futura exige novo
+plan/checkpoint.
+
+`admin_jwt_secret_arn` e requerido alem dos dois segredos da function; o
+authorizer tem role e log group proprios, separados do login, e nao tem
+permissao para ler credenciais do banco. Seu zip/handler reside neste repo,
+e o gateway no state de plataforma so consome o ARN. O authorizer valida
+ADMIN somente em rotas administrativas e CUSTOMER somente nas duas rotas
+de consulta por dono; nao intercepta links legados opacos.
+
+O role do login so le os dois segredos e escreve no proprio log group (14 dias); para
+VPC, o managed policy `AWSLambdaVPCAccessExecutionRole` concede permissoes
+EC2 de ENI com `Resource=*` exigidas pelo Lambda. Revisar sua abrangencia
+antes do apply. Se os segredos usarem CMK, informar `secret_kms_key_arns`
+para permitir decrypt somente via Secrets Manager. O driver pg8000 agora
+usa `ssl.create_default_context(cafile=DATABASE_CA_BUNDLE_PATH)` com
+verificacao de certificado e hostname. O bundle oficial RDS foi obtido
+via HTTPS de `https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem`
+e incluido em `certs/global-bundle.pem` (SHA-256 fixado em
+`scripts/package.py` para detectar alteracoes nao revisadas). Passar
+`database_ca_bundle_path=/var/task/certs/global-bundle.pem`; a conexao TLS
+com o endpoint RDS real foi comprovada em homologacao.
+Usar `python3 scripts/package.py --verify --require-ca` antes de habilitar
+Terraform; o teste local sem `--require-ca` verifica apenas o codigo e as
+dependencias. O backend remoto so pode ser ativado copiando
+`infra/backend.tf.example` para `infra/backend.tf` apos checkpoint de
+bucket/key, seguido de `terraform init -backend-config=...`.
+O zip fica em `build/`, fora do versionamento; o caminho e seu hash entram
+no plan sem embutir segredo.
+
+Rollback apos publicacao requer checkpoint especifico: desabilitar a rota
+de login no gateway primeiro (preservando links opacos legados), revisar
+snapshot do state/plan da function e decidir se manter ou remover Lambda,
+logs e SGs. Nao executar destroy automaticamente nem apagar state/backups.

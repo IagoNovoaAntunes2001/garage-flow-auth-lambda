@@ -7,6 +7,7 @@ require AWS credentials, network access or a database.
 import importlib
 import json
 import os
+import ssl
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
@@ -31,6 +32,8 @@ def load_runtime_dependencies(
     env = environ if environ is not None else os.environ
     jwt_secret_arn = _required(env, "JWT_SECRET_ARN")
     database_secret_arn = _required(env, "DATABASE_SECRET_ARN")
+    ca_bundle = _required(env, "DATABASE_CA_BUNDLE_PATH")
+    ssl_context = ssl.create_default_context(cafile=ca_bundle)
 
     boto3 = boto3_module if boto3_module is not None else importlib.import_module("boto3")
     pg8000 = pg8000_module if pg8000_module is not None else importlib.import_module("pg8000.dbapi")
@@ -52,6 +55,7 @@ def load_runtime_dependencies(
             host=host,
             port=port,
             database=database,
+            ssl_context=ssl_context,
         )
 
     ttl_seconds = int(env.get("TOKEN_TTL_SECONDS") or DEFAULT_TTL_SECONDS)
