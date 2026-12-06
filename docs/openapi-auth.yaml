@@ -1,0 +1,76 @@
+openapi: 3.0.3
+info:
+  title: Garage Flow Customer Authentication
+  version: 0.2.0
+  description: >-
+    Endpoint público de autenticação de cliente por CPF. A autenticação emite um
+    JWT CUSTOMER curto, sem CPF ou dados pessoais nas claims. A validação de
+    formato/dígitos ocorre antes de qualquer consulta ao banco.
+servers:
+  - url: https://{api-gateway-host}
+    variables:
+      api-gateway-host:
+        default: example.execute-api.us-east-2.amazonaws.com
+paths:
+  /api/v1/auth/customer/token:
+    post:
+      summary: Emitir JWT de cliente a partir de CPF válido e ativo
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [document]
+              additionalProperties: false
+              properties:
+                document:
+                  type: string
+                  pattern: '^[0-9]{11}$'
+                  example: '52998224725'
+                  description: CPF com exatamente 11 dígitos ASCII, sem máscara
+      responses:
+        '200':
+          description: JWT de cliente emitido
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken, tokenType, expiresIn]
+                properties:
+                  accessToken:
+                    type: string
+                    description: JWT HS256 com iss=garage-flow-customer, aud=garage-flow-api, sub UUID técnico e roles=[CUSTOMER]
+                  tokenType:
+                    type: string
+                    enum: [Bearer]
+                  expiresIn:
+                    type: integer
+                    minimum: 60
+                    maximum: 3600
+                    example: 900
+        '401':
+          description: CPF inválido, inexistente ou inativo; resposta genérica anti-enumeração
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    example: invalid or inactive customer credentials
+        '429':
+          description: Rate limit aplicado pelo API Gateway ou camada de borda
+        '500':
+          description: Dependência interna indisponível; resposta genérica sem segredos nem entrada do usuário
+components:
+  securitySchemes: {}
+x-rate-limit-expectation: >-
+  O throttling exato será configurado no API Gateway. O endpoint deve ser
+  rate-limited por ser público e sensível a enumeração/força bruta; 429 é
+  resposta esperada da borda, não da lógica de negócio.
+x-privacy: >-
+  O JWT não carrega CPF. Logs e métricas não devem conter CPF completo nem o
+  corpo da requisição.
