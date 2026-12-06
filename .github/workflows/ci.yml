@@ -38,4 +38,10 @@ jobs:
         run: terraform validate -no-color
       - name: Produce local non-destructive skeleton plan
         working-directory: infra
+        env:
+          AWS_ACCESS_KEY_ID: ci-placeholder
+          AWS_SECRET_ACCESS_KEY: ci-placeholder
+          AWS_REGION: us-east-2
+          AWS_DEFAULT_REGION: us-east-2
+          AWS_EC2_METADATA_DISABLED: "true"
         run: terraform plan -input=false -no-color -refresh=false -lock=false
