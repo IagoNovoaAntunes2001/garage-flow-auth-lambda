@@ -4,18 +4,23 @@ Lambda de autenticação de cliente por CPF e emissão de JWT, além das futuras
 
 ## Status
 
-Autenticação CPF implementada e deployada em homologação temporária. O código valida CPF antes de qualquer dependência externa, consulta cliente somente por repositório read-only parametrizado e emite JWT CUSTOMER sem CPF nas claims. O authorizer por rota ADMIN/CUSTOMER também foi deployado e exercido via API Gateway. O handler falha fechado com resposta genérica quando dependências AWS não estão configuradas. Produção e notificações serverless não foram implementadas/deployadas.
+Autenticação CPF implementada e deployada em homologação temporária. O código valida CPF antes de qualquer dependência externa, consulta cliente somente por repositório read-only parametrizado e emite JWT CUSTOMER sem CPF nas claims. O authorizer por rota ADMIN/CUSTOMER também foi deployado e exercido via API Gateway. O handler falha fechado com resposta genérica quando dependências AWS não estão configuradas. Notificações serverless possuem consumer, testes e Terraform opt-in em revisão, mas não foram deployadas nem validadas end-to-end. Produção não foi implementada/deployada.
 
 Branches: `develop` = homologação, `main` = produção.
 
 ## Estrutura
 
-- `src/garage_flow_auth/` — login CPF e authorizer por rota ADMIN/CUSTOMER;
+- `src/garage_flow_auth/` — login CPF, authorizer por rota ADMIN/CUSTOMER e consumer de notificações;
 - `tests/` — testes unitários locais;
 - `scripts/package.py` — empacotamento zip da function com dependências Python runtime;
-- `infra/` — Terraform opt-in da function de autenticação; outras functions/filas futuras;
+- `infra/` — Terraform opt-in da function de autenticação e da trilha de notificações;
 - `docs/openapi-auth.yaml` — contrato inicial do endpoint de autenticação CPF;
 - `.github/workflows/` — validação CI e política GitFlow.
+
+
+## Operacao das notificacoes serverless
+
+O desenho detalhado esta em `docs/notifications-design.md`. Os recursos de notificacao sao desligados por `enable_notifications=false` e incluem fila FIFO, DLQ, DynamoDB de idempotencia, Lambda consumidora e identidade SES. Nenhum recurso deve ser aplicado antes de checkpoint explicito com remetente/destinatario SES aprovados, custo, backend/state e selected Region. Rollback operacional: desligar o produtor na aplicacao, preservar fila/DLQ/logs para investigacao e nao executar destroy automaticamente.
 
 ## Tags e ambientes
 
