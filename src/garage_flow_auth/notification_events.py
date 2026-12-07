@@ -17,6 +17,10 @@ ALLOWED_STATUSES = {
 }
 
 _EMAIL_PATTERN = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}$")
+_INSTANT_PATTERN = re.compile(
+    r"^(?P<base>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})"
+    r"(?:\.(?P<fraction>\d{1,9}))?(?P<tz>Z|[+-]\d{2}:\d{2})$"
+)
 
 
 class NotificationPayloadError(ValueError):
@@ -101,7 +105,15 @@ def _uuid_field(payload: Dict[str, Any], name: str) -> str:
 
 
 def _parse_instant(value: str) -> None:
+    match = _INSTANT_PATTERN.fullmatch(value)
+    if not match:
+        raise NotificationPayloadError("occurredAt must be an ISO-8601 timestamp")
+    fraction = match.group("fraction") or ""
+    if len(fraction) > 6:
+        fraction = fraction[:6]
+    fraction_part = f".{fraction}" if fraction else ""
+    timezone = "+00:00" if match.group("tz") == "Z" else match.group("tz")
     try:
-        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        datetime.fromisoformat(f"{match.group('base')}{fraction_part}{timezone}")
     except ValueError as exc:
         raise NotificationPayloadError("occurredAt must be an ISO-8601 timestamp") from exc

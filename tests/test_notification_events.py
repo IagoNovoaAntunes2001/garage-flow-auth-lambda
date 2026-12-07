@@ -48,6 +48,14 @@ class NotificationEventsTest(unittest.TestCase):
         with self.assertRaises(NotificationPayloadError):
             parse_status_notification_event(payload(eventId="not-a-uuid"))
 
+    def test_nanosecond_iso8601_instant_is_accepted(self):
+        event = parse_status_notification_event(payload(occurredAt="2026-12-06T18:00:00.123456789Z"))
+        self.assertEqual("2026-12-06T18:00:00.123456789Z", event.occurred_at)
+
+    def test_invalid_instant_is_rejected(self):
+        with self.assertRaises(NotificationPayloadError):
+            parse_status_notification_event(payload(occurredAt="not-a-date"))
+
     def test_invalid_status_is_rejected(self):
         with self.assertRaises(NotificationPayloadError):
             parse_status_notification_event(payload(status="UNKNOWN"))
