@@ -70,6 +70,10 @@ def verify_package(path: Path, require_ca: bool = False) -> None:
         "garage_flow_auth/__init__.py",
         "garage_flow_auth/handler.py",
         "garage_flow_auth/authorizer.py",
+        "garage_flow_auth/notification_handler.py",
+        "garage_flow_auth/notification_events.py",
+        "garage_flow_auth/notification_runtime.py",
+        "garage_flow_auth/notification_store.py",
         "pg8000/__init__.py",
     }
     if require_ca:
