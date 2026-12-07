@@ -277,13 +277,32 @@ data "aws_iam_policy_document" "notification_queue_tls" {
   count = var.enable_notifications ? 1 : 0
 
   statement {
-    sid     = "DenyInsecureTransport"
-    effect  = "Deny"
-    actions = ["sqs:*"]
-    resources = [
-      aws_sqs_queue.status_notifications[0].arn,
-      aws_sqs_queue.status_notifications_dlq[0].arn,
-    ]
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["sqs:*"]
+    resources = [aws_sqs_queue.status_notifications[0].arn]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "notification_dlq_tls" {
+  count = var.enable_notifications ? 1 : 0
+
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["sqs:*"]
+    resources = [aws_sqs_queue.status_notifications_dlq[0].arn]
 
     principals {
       type        = "*"
@@ -307,7 +326,7 @@ resource "aws_sqs_queue_policy" "status_notifications" {
 resource "aws_sqs_queue_policy" "status_notifications_dlq" {
   count     = var.enable_notifications ? 1 : 0
   queue_url = aws_sqs_queue.status_notifications_dlq[0].url
-  policy    = data.aws_iam_policy_document.notification_queue_tls[0].json
+  policy    = data.aws_iam_policy_document.notification_dlq_tls[0].json
 }
 
 resource "aws_dynamodb_table" "notification_idempotency" {
