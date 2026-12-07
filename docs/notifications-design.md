@@ -88,7 +88,7 @@ Como os recursos ainda não foram aplicados, rollback de código é apenas rever
 
 ## 8. Validação local já executada
 
-- testes unitários do contrato, batch parcial, idempotência e retry: 33/33 passando;
+- testes unitários do contrato, batch parcial, idempotência e retry: 35/35 passando;
 - Ruff passando;
 - zip determinístico com `--verify --require-ca` passando;
 - Terraform `fmt`, `init -backend=false` e `validate` passando.
