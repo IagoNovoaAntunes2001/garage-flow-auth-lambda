@@ -50,7 +50,7 @@ Todos os recursos ficam atrás de `enable_notifications=false` por padrão:
 - Lambda Python 3.12, log group com retenção configurável, IAM exclusivo;
 - event source mapping batch 10, concorrência máxima 5 e falhas parciais de batch.
 
-A fila usa `visibility_timeout_seconds=180`, maior que seis vezes o timeout da function (30s). `maxReceiveCount=5` evita retry ilimitado. As policies das filas negam transporte não TLS.
+A fila usa `visibility_timeout_seconds=180`, igual a seis vezes o timeout da function (30s), atendendo ao mínimo recomendado. `maxReceiveCount=5` evita retry ilimitado. As policies das filas negam transporte não TLS.
 
 ## 4. Idempotência
 
