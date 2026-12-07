@@ -242,3 +242,196 @@ resource "aws_lambda_function" "authorizer" {
 
   depends_on = [aws_iam_role_policy.authorizer, aws_cloudwatch_log_group.authorizer]
 }
+
+locals {
+  notification_function_name = "${var.project}-${var.environment}-status-notifications"
+  notification_queue_name    = "${var.project}-${var.environment}-status-notifications.fifo"
+}
+
+resource "aws_sqs_queue" "status_notifications_dlq" {
+  count                      = var.enable_notifications ? 1 : 0
+  name                       = "${var.project}-${var.environment}-status-notifications-dlq.fifo"
+  fifo_queue                 = true
+  sqs_managed_sse_enabled    = true
+  message_retention_seconds  = 1209600
+  visibility_timeout_seconds = 180
+  tags                       = local.common_tags
+}
+
+resource "aws_sqs_queue" "status_notifications" {
+  count                       = var.enable_notifications ? 1 : 0
+  name                        = local.notification_queue_name
+  fifo_queue                  = true
+  sqs_managed_sse_enabled     = true
+  content_based_deduplication = false
+  message_retention_seconds   = 345600
+  visibility_timeout_seconds  = 180
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.status_notifications_dlq[0].arn
+    maxReceiveCount     = 5
+  })
+  tags = local.common_tags
+}
+
+data "aws_iam_policy_document" "notification_queue_tls" {
+  count = var.enable_notifications ? 1 : 0
+
+  statement {
+    sid     = "DenyInsecureTransport"
+    effect  = "Deny"
+    actions = ["sqs:*"]
+    resources = [
+      aws_sqs_queue.status_notifications[0].arn,
+      aws_sqs_queue.status_notifications_dlq[0].arn,
+    ]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_sqs_queue_policy" "status_notifications" {
+  count     = var.enable_notifications ? 1 : 0
+  queue_url = aws_sqs_queue.status_notifications[0].url
+  policy    = data.aws_iam_policy_document.notification_queue_tls[0].json
+}
+
+resource "aws_sqs_queue_policy" "status_notifications_dlq" {
+  count     = var.enable_notifications ? 1 : 0
+  queue_url = aws_sqs_queue.status_notifications_dlq[0].url
+  policy    = data.aws_iam_policy_document.notification_queue_tls[0].json
+}
+
+resource "aws_dynamodb_table" "notification_idempotency" {
+  count                       = var.enable_notifications ? 1 : 0
+  name                        = "${var.project}-${var.environment}-notification-idempotency"
+  billing_mode                = "PAY_PER_REQUEST"
+  hash_key                    = "event_id"
+  deletion_protection_enabled = true
+  table_class                 = "STANDARD"
+  tags                        = local.common_tags
+
+  attribute {
+    name = "event_id"
+    type = "S"
+  }
+
+  ttl {
+    attribute_name = "expires_at"
+    enabled        = true
+  }
+}
+
+resource "aws_sesv2_email_identity" "notifications" {
+  count          = var.enable_notifications ? 1 : 0
+  email_identity = var.notification_sender_email
+  tags           = local.common_tags
+}
+
+resource "aws_cloudwatch_log_group" "notifications" {
+  count             = var.enable_notifications ? 1 : 0
+  name              = "/aws/lambda/${local.notification_function_name}"
+  retention_in_days = var.log_retention_days
+  tags              = local.common_tags
+}
+
+resource "aws_iam_role" "notifications" {
+  count              = var.enable_notifications ? 1 : 0
+  name               = "${local.notification_function_name}-execution"
+  assume_role_policy = data.aws_iam_policy_document.auth_assume.json
+  tags               = local.common_tags
+}
+
+data "aws_iam_policy_document" "notifications" {
+  count = var.enable_notifications ? 1 : 0
+
+  statement {
+    sid       = "WriteOwnLogs"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.notifications[0].arn}:*"]
+  }
+
+  statement {
+    sid = "ConsumeNotificationQueue"
+    actions = [
+      "sqs:ChangeMessageVisibility",
+      "sqs:DeleteMessage",
+      "sqs:GetQueueAttributes",
+      "sqs:ReceiveMessage",
+    ]
+    resources = [aws_sqs_queue.status_notifications[0].arn]
+  }
+
+  statement {
+    sid = "MaintainNotificationIdempotency"
+    actions = [
+      "dynamodb:GetItem",
+      "dynamodb:PutItem",
+      "dynamodb:UpdateItem",
+    ]
+    resources = [aws_dynamodb_table.notification_idempotency[0].arn]
+  }
+
+  statement {
+    sid       = "SendApprovedNotificationEmail"
+    actions   = ["ses:SendEmail"]
+    resources = [aws_sesv2_email_identity.notifications[0].arn]
+  }
+}
+
+resource "aws_iam_role_policy" "notifications" {
+  count  = var.enable_notifications ? 1 : 0
+  name   = "notifications-runtime"
+  role   = aws_iam_role.notifications[0].id
+  policy = data.aws_iam_policy_document.notifications[0].json
+}
+
+resource "aws_lambda_function" "notifications" {
+  count            = var.enable_notifications ? 1 : 0
+  function_name    = local.notification_function_name
+  role             = aws_iam_role.notifications[0].arn
+  handler          = "garage_flow_auth.notification_handler.lambda_handler"
+  runtime          = "python3.12"
+  architectures    = ["x86_64"]
+  filename         = var.package_path
+  source_code_hash = filebase64sha256(var.package_path)
+  timeout          = 30
+  memory_size      = 256
+
+  environment {
+    variables = {
+      NOTIFICATION_SENDER_EMAIL      = var.notification_sender_email
+      NOTIFICATION_IDEMPOTENCY_TABLE = aws_dynamodb_table.notification_idempotency[0].name
+    }
+  }
+
+  depends_on = [aws_iam_role_policy.notifications, aws_cloudwatch_log_group.notifications]
+
+  lifecycle {
+    precondition {
+      condition     = var.package_path != "" && var.notification_sender_email != ""
+      error_message = "Supply the built zip and approved sender identity before enabling notifications."
+    }
+  }
+}
+
+resource "aws_lambda_event_source_mapping" "status_notifications" {
+  count                   = var.enable_notifications ? 1 : 0
+  event_source_arn        = aws_sqs_queue.status_notifications[0].arn
+  function_name           = aws_lambda_function.notifications[0].arn
+  batch_size              = 10
+  enabled                 = true
+  function_response_types = ["ReportBatchItemFailures"]
+
+  scaling_config {
+    maximum_concurrency = 5
+  }
+}
