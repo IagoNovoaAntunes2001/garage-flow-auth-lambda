@@ -104,3 +104,15 @@ Rollback apos publicacao requer checkpoint especifico: desabilitar a rota
 de login no gateway primeiro (preservando links opacos legados), revisar
 snapshot do state/plan da function e decidir se manter ou remover Lambda,
 logs e SGs. Nao executar destroy automaticamente nem apagar state/backups.
+
+## Visao geral e entrega
+
+Proposito: autenticar clientes por CPF (JWT CUSTOMER), autorizar rotas por papel no API Gateway e enviar notificacoes de
+status por e-mail (SQS FIFO + Lambda + SES). Tecnologias: Python 3.12, AWS Lambda, Secrets Manager, DynamoDB, SES, Terraform.
+
+- Testes e empacotamento: `make lint test package` (ou `make terraform-validate` para o Terraform).
+- Contrato do endpoint: `docs/openapi-auth.yaml` (`POST /api/v1/auth/customer/token`; 401 generico para qualquer falha).
+- Diagramas: `garage-flow/docs/architecture/phase-3-components.md` e `phase-3-sequences.md`.
+- Pipeline: `.github/workflows/cd.yml` faz plan em PR e apply em `develop` (homologacao); producao manual com aprovacao,
+  autenticando por GitHub OIDC. Desligado ate `AWS_CICD_ENABLED=true`; ver `garage-flow/docs/operations/cicd.md`.
+- Guardrail: `scripts/check_plan.py` rejeita qualquer plan com destroy/replace.
