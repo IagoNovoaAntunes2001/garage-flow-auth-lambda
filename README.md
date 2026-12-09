@@ -144,3 +144,7 @@ flowchart LR
 ```
 
 **APIs:** [OpenAPI de autenticação](docs/openapi-auth.yaml) · [Postman da aplicação](https://github.com/IagoNovoaAntunes2001/garage-flow/blob/main/docs/api/garage-flow.postman_collection.json).
+
+### Deploys ativos (2026-12-09)
+
+- Lambdas `garage-flow-homologacao-customer-auth`, `-jwt-authorizer` e `-status-notifications` em `us-east-2`, expostas por `https://r59jwsdf38.execute-api.us-east-2.amazonaws.com` (`POST /api/v1/auth/customer/token`).
