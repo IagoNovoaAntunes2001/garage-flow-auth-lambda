@@ -4,18 +4,23 @@ Lambda de autenticação de cliente por CPF e emissão de JWT, além das futuras
 
 ## Status
 
-Autenticação CPF implementada e deployada em homologação temporária. O código valida CPF antes de qualquer dependência externa, consulta cliente somente por repositório read-only parametrizado e emite JWT CUSTOMER sem CPF nas claims. O authorizer por rota ADMIN/CUSTOMER também foi deployado e exercido via API Gateway. O handler falha fechado com resposta genérica quando dependências AWS não estão configuradas. Produção e notificações serverless não foram implementadas/deployadas.
+Autenticação CPF implementada e deployada em homologação temporária. O código valida CPF antes de qualquer dependência externa, consulta cliente somente por repositório read-only parametrizado e emite JWT CUSTOMER sem CPF nas claims. O authorizer por rota ADMIN/CUSTOMER também foi deployado e exercido via API Gateway. O handler falha fechado com resposta genérica quando dependências AWS não estão configuradas. Notificações serverless possuem consumer, testes e Terraform opt-in em revisão, mas não foram deployadas nem validadas end-to-end. Produção não foi implementada/deployada.
 
 Branches: `develop` = homologação, `main` = produção.
 
 ## Estrutura
 
-- `src/garage_flow_auth/` — login CPF e authorizer por rota ADMIN/CUSTOMER;
+- `src/garage_flow_auth/` — login CPF, authorizer por rota ADMIN/CUSTOMER e consumer de notificações;
 - `tests/` — testes unitários locais;
 - `scripts/package.py` — empacotamento zip da function com dependências Python runtime;
-- `infra/` — Terraform opt-in da function de autenticação; outras functions/filas futuras;
+- `infra/` — Terraform opt-in da function de autenticação e da trilha de notificações;
 - `docs/openapi-auth.yaml` — contrato inicial do endpoint de autenticação CPF;
 - `.github/workflows/` — validação CI e política GitFlow.
+
+
+## Operacao das notificacoes serverless
+
+O desenho detalhado esta em `docs/notifications-design.md`. Os recursos de notificacao sao desligados por `enable_notifications=false` e incluem fila FIFO, DLQ, DynamoDB de idempotencia, Lambda consumidora e identidade SES. Nenhum recurso deve ser aplicado antes de checkpoint explicito com remetente/destinatario SES aprovados, custo, backend/state e selected Region. Rollback operacional: desligar o produtor na aplicacao, preservar fila/DLQ/logs para investigacao e nao executar destroy automaticamente.
 
 ## Tags e ambientes
 
@@ -99,3 +104,43 @@ Rollback apos publicacao requer checkpoint especifico: desabilitar a rota
 de login no gateway primeiro (preservando links opacos legados), revisar
 snapshot do state/plan da function e decidir se manter ou remover Lambda,
 logs e SGs. Nao executar destroy automaticamente nem apagar state/backups.
+
+## Visao geral e entrega
+
+Proposito: autenticar clientes por CPF (JWT CUSTOMER), autorizar rotas por papel no API Gateway e enviar notificacoes de
+status por e-mail (SQS FIFO + Lambda + SES). Tecnologias: Python 3.12, AWS Lambda, Secrets Manager, DynamoDB, SES, Terraform.
+
+- Testes e empacotamento: `make lint test package` (ou `make terraform-validate` para o Terraform).
+- Contrato do endpoint: `docs/openapi-auth.yaml` (`POST /api/v1/auth/customer/token`; 401 generico para qualquer falha).
+- Diagramas: `garage-flow/docs/architecture/phase-3-components.md` e `phase-3-sequences.md`.
+- Pipeline: `.github/workflows/cd.yml` faz plan em PR e apply em `develop` (homologacao); producao manual com aprovacao,
+  autenticando por GitHub OIDC. Desligado ate `AWS_CICD_ENABLED=true`; ver `garage-flow/docs/operations/cicd.md`.
+- Guardrail: `scripts/check_plan.py` rejeita qualquer plan com destroy/replace.
+
+## Validação do CD de homologação — 2026-12-09
+
+Apply automático religado após ampliar a policy do deployer (notificações e update de Lambda). Merge desta nota aciona `apply-homologacao`.
+
+## Guia da fase 3 (entrega)
+
+**Propósito:** Lambdas serverless de autenticação por CPF (JWT CUSTOMER), authorizer ADMIN/CUSTOMER do API Gateway e processamento de notificações de status (SQS/SES).
+
+**Tecnologias:** Python 3.12, AWS Lambda, API Gateway, RDS PostgreSQL (consulta somente leitura), SQS FIFO, DynamoDB, SES, Terraform, GitHub Actions (OIDC).
+
+**Execução e deploy:** `make test` roda os testes; `python scripts/package.py --verify` gera o zip. PR roda plan (role somente leitura); merge em `develop` aplica em homologação; produção é manual com aprovação. **Dockerfile:** não se aplica (Lambda em pacote zip).
+
+**Diagrama deste repositório:**
+
+```mermaid
+flowchart LR
+  C[Cliente] -->|POST /auth/customer/token| GW[API Gateway]
+  GW --> L[Lambda customer-auth]
+  L -->|valida CPF| L
+  L -->|SELECT read-only| RDS[(RDS)]
+  L -->|JWT CUSTOMER| C
+  GW -->|rotas protegidas| AZ[Lambda authorizer]
+  App[App no EKS] -->|evento| Q[SQS FIFO] --> N[Lambda notifications] --> SES
+  N --> DDB[(DynamoDB idempotencia)]
+```
+
+**APIs:** [OpenAPI de autenticação](docs/openapi-auth.yaml) · [Postman da aplicação](https://github.com/IagoNovoaAntunes2001/garage-flow/blob/main/docs/api/garage-flow.postman_collection.json).

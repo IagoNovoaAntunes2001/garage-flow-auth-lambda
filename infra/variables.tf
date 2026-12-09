@@ -91,6 +91,24 @@ variable "secret_kms_key_arns" {
   default     = []
 }
 
+
+variable "enable_notifications" {
+  description = "Opt-in only after sender identity, SES sandbox strategy, cost and deploy checkpoint are approved"
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_notifications || can(regex("^[^@\\s]+@[^@\\s]+$", var.notification_sender_email))
+    error_message = "Supply the approved notification sender email before enabling notifications."
+  }
+}
+
+variable "notification_sender_email" {
+  description = "Verified SES sender identity address; the address itself is not a secret but must be explicitly approved"
+  type        = string
+  default     = ""
+}
+
 variable "log_retention_days" {
   type    = number
   default = 14
