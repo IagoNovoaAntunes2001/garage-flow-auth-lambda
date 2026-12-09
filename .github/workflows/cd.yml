@@ -62,6 +62,7 @@ jobs:
           umask 077
           printf '%s\n' "$TF_VARS_CONTENT" > ci.auto.tfvars
           printf 'package_path = "%s/build/garage-flow-auth-lambda.zip"\n' "$GITHUB_WORKSPACE" >> ci.auto.tfvars
+          printf 'terraform {\n  backend "s3" {}\n}\n' > backend.tf
           terraform init -input=false -lockfile=readonly -backend-config="bucket=$TF_STATE_BUCKET" -backend-config="key=$TF_STATE_KEY" -backend-config="region=$AWS_REGION" -backend-config="use_lockfile=true" -backend-config="encrypt=true"
           terraform plan -input=false -no-color -lock-timeout=5m -out=tfplan | tee "$RUNNER_TEMP/plan.txt"
           terraform show -json tfplan | python3 ../scripts/check_plan.py | tee -a "$GITHUB_STEP_SUMMARY"
@@ -100,6 +101,7 @@ jobs:
           umask 077
           printf '%s\n' "$TF_VARS_CONTENT" > ci.auto.tfvars
           printf 'package_path = "%s/build/garage-flow-auth-lambda.zip"\n' "$GITHUB_WORKSPACE" >> ci.auto.tfvars
+          printf 'terraform {\n  backend "s3" {}\n}\n' > backend.tf
           terraform init -input=false -lockfile=readonly -backend-config="bucket=$TF_STATE_BUCKET" -backend-config="key=$TF_STATE_KEY" -backend-config="region=$AWS_REGION" -backend-config="use_lockfile=true" -backend-config="encrypt=true"
           terraform plan -input=false -no-color -lock-timeout=5m -out=tfplan | tee "$RUNNER_TEMP/plan.txt"
           terraform show -json tfplan | python3 ../scripts/check_plan.py | tee -a "$GITHUB_STEP_SUMMARY"
@@ -138,6 +140,7 @@ jobs:
           umask 077
           printf '%s\n' "$TF_VARS_CONTENT" > ci.auto.tfvars
           printf 'package_path = "%s/build/garage-flow-auth-lambda.zip"\n' "$GITHUB_WORKSPACE" >> ci.auto.tfvars
+          printf 'terraform {\n  backend "s3" {}\n}\n' > backend.tf
           terraform init -input=false -lockfile=readonly -backend-config="bucket=$TF_STATE_BUCKET" -backend-config="key=$TF_STATE_KEY" -backend-config="region=$AWS_REGION" -backend-config="use_lockfile=true" -backend-config="encrypt=true"
           terraform plan -input=false -no-color -lock-timeout=5m -out=tfplan | tee "$RUNNER_TEMP/plan.txt"
           terraform show -json tfplan | python3 ../scripts/check_plan.py | tee -a "$GITHUB_STEP_SUMMARY"
