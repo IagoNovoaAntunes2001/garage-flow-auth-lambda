@@ -120,3 +120,27 @@ status por e-mail (SQS FIFO + Lambda + SES). Tecnologias: Python 3.12, AWS Lambd
 ## Validação do CD de homologação — 2026-12-09
 
 Apply automático religado após ampliar a policy do deployer (notificações e update de Lambda). Merge desta nota aciona `apply-homologacao`.
+
+## Guia da fase 3 (entrega)
+
+**Propósito:** Lambdas serverless de autenticação por CPF (JWT CUSTOMER), authorizer ADMIN/CUSTOMER do API Gateway e processamento de notificações de status (SQS/SES).
+
+**Tecnologias:** Python 3.12, AWS Lambda, API Gateway, RDS PostgreSQL (consulta somente leitura), SQS FIFO, DynamoDB, SES, Terraform, GitHub Actions (OIDC).
+
+**Execução e deploy:** `make test` roda os testes; `python scripts/package.py --verify` gera o zip. PR roda plan (role somente leitura); merge em `develop` aplica em homologação; produção é manual com aprovação. **Dockerfile:** não se aplica (Lambda em pacote zip).
+
+**Diagrama deste repositório:**
+
+```mermaid
+flowchart LR
+  C[Cliente] -->|POST /auth/customer/token| GW[API Gateway]
+  GW --> L[Lambda customer-auth]
+  L -->|valida CPF| L
+  L -->|SELECT read-only| RDS[(RDS)]
+  L -->|JWT CUSTOMER| C
+  GW -->|rotas protegidas| AZ[Lambda authorizer]
+  App[App no EKS] -->|evento| Q[SQS FIFO] --> N[Lambda notifications] --> SES
+  N --> DDB[(DynamoDB idempotencia)]
+```
+
+**APIs:** [OpenAPI de autenticação](docs/openapi-auth.yaml) · [Postman da aplicação](https://github.com/IagoNovoaAntunes2001/garage-flow/blob/main/docs/api/garage-flow.postman_collection.json).
