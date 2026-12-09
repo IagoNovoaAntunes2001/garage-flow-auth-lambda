@@ -116,3 +116,7 @@ status por e-mail (SQS FIFO + Lambda + SES). Tecnologias: Python 3.12, AWS Lambd
 - Pipeline: `.github/workflows/cd.yml` faz plan em PR e apply em `develop` (homologacao); producao manual com aprovacao,
   autenticando por GitHub OIDC. Desligado ate `AWS_CICD_ENABLED=true`; ver `garage-flow/docs/operations/cicd.md`.
 - Guardrail: `scripts/check_plan.py` rejeita qualquer plan com destroy/replace.
+
+## Validação do CD de homologação — 2026-12-09
+
+Apply automático religado após ampliar a policy do deployer (notificações e update de Lambda). Merge desta nota aciona `apply-homologacao`.
